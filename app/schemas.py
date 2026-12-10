@@ -47,6 +47,7 @@ class PickupWindow(Input):
 
 
 class TaskCreate(Input):
+    campus: Literal["zhongguancun", "tongzhou"] = "zhongguancun"
     title: Annotated[str, StringConstraints(min_length=1, max_length=150)]
     description: Annotated[str, Field(max_length=4000)] | None = None
     reward: RewardAmount

@@ -150,6 +150,9 @@ def migrate(settings, *, remove_legacy_wallet=False):
                 if statement.strip():
                     cursor.execute(statement)
 
+    from scripts.setup_campus import apply_campus
+    apply_campus(settings)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

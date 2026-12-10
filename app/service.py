@@ -277,8 +277,11 @@ class CampusService:
         data = {**data, "available_from": data["available_from"] or now}
         require(data["available_from"] >= now and data["deadline"] > data["available_from"],
                 "INVALID_TASK_TIME", "需满足发布时间 ≤ 最早领取时间 < 截止时间", 422)
+        campus = data.get("campus") or "zhongguancun"
         for field in ["pickup_location_id", "delivery_location_id"]:
-            self.row(s, "locations", data[field])
+            location = self.row(s, "locations", data[field])
+            require((location.get("campus") or "zhongguancun") == campus,
+                    "CAMPUS_LOCATION_MISMATCH", "取送地点必须属于当前选择的校区", 422)
         windows = []
         for window in data["pickup_windows"]:
             day = window["date"]
@@ -290,7 +293,7 @@ class CampusService:
             windows.append((day, window["start_minute"] // 30 + 1))
         require(len(windows) == len(set(windows)), "DUPLICATE_PICKUP_WINDOW", "时间片不能重复", 422)
         task = self.add(s, "tasks", "task_id", publisher_id=actor.subject,
-            **{k: data[k] for k in ["title", "description", "reward", "pickup_location_id", "pickup_detail",
+            **{k: data[k] for k in ["campus", "title", "description", "reward", "pickup_location_id", "pickup_detail",
                  "delivery_location_id", "delivery_detail", "available_from", "deadline"]},
             published_at=now, status="OPEN", canceled_at=None, cancel_reason=None)
         tid = task["task_id"]
@@ -321,14 +324,18 @@ class CampusService:
 
         pickup_location_id = data.get("pickup_location_id", task["pickup_location_id"])
         delivery_location_id = data.get("delivery_location_id", task["delivery_location_id"])
+        campus = data.get("campus", task.get("campus") or "zhongguancun")
         for field, location_id in (("pickup_location_id", pickup_location_id),
                                    ("delivery_location_id", delivery_location_id)):
-            self.row(s, "locations", location_id)
+            location = self.row(s, "locations", location_id)
+            require((location.get("campus") or "zhongguancun") == campus,
+                    "CAMPUS_LOCATION_MISMATCH", "取送地点必须属于当前选择的校区", 422)
 
-        for field in ("title", "description", "pickup_location_id", "pickup_detail",
+        for field in ("campus", "title", "description", "pickup_location_id", "pickup_detail",
                       "delivery_location_id", "delivery_detail", "available_from", "deadline"):
             if field in data:
                 task[field] = data[field]
+        task["campus"] = campus
         task["reward"] = reward
         task["available_from"] = available_from
         task["deadline"] = deadline
@@ -729,7 +736,8 @@ class CampusService:
         if task["status"] == "EXPIRED":
             timed_out_acceptance = s.find("acceptances", task_id=tid, end_type="TIMEOUT")
             expiry_reason = "ACCEPTED_NOT_PICKED_UP" if timed_out_acceptance else "UNACCEPTED"
-        return {**task, "is_overdue": task["deadline"] <= now and task["status"] not in {"COMPLETED", "CANCELED", "EXPIRED"},
+        return {**task, "campus": task.get("campus") or "zhongguancun",
+                "is_overdue": task["deadline"] <= now and task["status"] not in {"COMPLETED", "CANCELED", "EXPIRED"},
                 "expiry_reason": expiry_reason,
                 "pickup_detail": task["pickup_detail"] if can_view_handoff else "",
                 "delivery_detail": task["delivery_detail"] if can_view_handoff else "",
@@ -785,7 +793,7 @@ class CampusService:
                 values.append({**loc, "aliases": aliases, "open_task_count": counts.get(loc["location_id"], 0)})
             return {"items": values}
         if name in {"tasks", "my_tasks"}:
-            filters = {field: p[field] for field in ("status", "pickup_location_id", "delivery_location_id") if p.get(field)}
+            filters = {field: p[field] for field in ("status", "campus", "pickup_location_id", "delivery_location_id") if p.get(field)}
             if name == "my_tasks":
                 filters["publisher_id"] = actor.subject
             values = s.find("tasks", **filters)

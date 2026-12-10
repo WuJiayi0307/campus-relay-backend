@@ -195,12 +195,13 @@ def create_app(settings=None, store=None, clock=utcnow):
 
     @app.get(prefix + "/tasks", tags=["任务"])
     def tasks(svc: Service, actor: Actor, status: TaskStatus | None = "OPEN",
+              campus: Literal["zhongguancun", "tongzhou"] | None = None,
               pickup_location_id: Annotated[int | None, Query(gt=0)] = None,
               delivery_location_id: Annotated[int | None, Query(gt=0)] = None,
               q: Annotated[str | None, Query(max_length=150)] = None,
               sort: Literal["reward_desc", "newest"] = "reward_desc",
               offset: PageOffset = 0, limit: PageLimit = 20):
-        return ok(svc.query(actor, "tasks", status=status, pickup_location_id=pickup_location_id,
+        return ok(svc.query(actor, "tasks", status=status, campus=campus, pickup_location_id=pickup_location_id,
             delivery_location_id=delivery_location_id, q=q, sort=sort, offset=offset, limit=limit))
 
     @app.get(prefix + "/me/tasks", tags=["任务"])
