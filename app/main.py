@@ -14,7 +14,7 @@ from .client_state import client_state
 from .config import Settings
 from .errors import BusinessError
 from .schemas import (AppealCreate, AppealDecision, ContactDecision, ContactUpdate, CreditAdjustment, Login, Reason, Register,
-                      ReviewCreate, RewardChange, TaskCreate)
+                      ReviewCreate, RewardChange, SystemMessageCreate, TaskCreate)
 from .security import Principal
 from .service import CampusService, utcnow
 from .storage import MemoryStore
@@ -156,6 +156,10 @@ def create_app(settings=None, store=None, clock=utcnow):
     @app.post(prefix + "/admin/credit-adjustments", tags=["管理"])
     def adjust_credit(data: CreditAdjustment, svc: Service, actor: Actor, key: Idempotency):
         return write(svc, actor, "adjust_credit", data.model_dump(), key, status=201)
+
+    @app.post(prefix + "/admin/system-messages", tags=["管理"], status_code=201)
+    def publish_system_message(data: SystemMessageCreate, svc: Service, actor: Actor, key: Idempotency):
+        return write(svc, actor, "broadcast_system_message", data.model_dump(), key, status=201)
 
     @app.post(prefix + "/me/notifications/read-all", tags=["账户"])
     def read_all_notifications(svc: Service, actor: Actor, key: Idempotency):

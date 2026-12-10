@@ -132,8 +132,16 @@ def client_state(service, actor, task_id=None):
                         "can_review": admin and row["status"] == "PENDING"
                         and not service.order_participant(state, row["task_id"], sid)} for row in appeal_rows]
 
+        student_rows = list(state.table("students").values())
+        public_stats = {
+            "students": sum(row["account_status"] == "ACTIVE" for row in student_rows),
+            "registered_students": len(student_rows),
+            "admins": len(state.table("admins")),
+        }
+
         return {"tasks": task_records, "acceptances": acceptance_records,
                 "locations": service._query(state, viewer, "locations")["items"] if task_id is None else [],
                 "profiles": profiles, "account": account, "contacts": contacts,
                 "contact_values": contact_values, "appeals": appeals,
-                "notifications": notifications, "credit_adjustments": adjustments}
+                "notifications": notifications, "credit_adjustments": adjustments,
+                "public_stats": public_stats}

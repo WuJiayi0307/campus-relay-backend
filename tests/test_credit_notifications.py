@@ -77,6 +77,28 @@ def test_notifications_are_persistent_private_and_marked_by_the_recipient(env):
     assert all(row["read_at"] is None for row in snapshot(env, "B")["notifications"])
 
 
+def test_admin_broadcast_reaches_all_active_students_and_public_stats_are_real(env):
+    c, h, svc, _ = env
+    uri = f"{API}/admin/system-messages"
+    payload = {"title": "系统更新", "body": "今晚 22:00 将进行短时维护。"}
+    assert c.post(uri, headers=key(h["A"]), json=payload).status_code == 403
+
+    same = key(h["admin"])
+    for _ in range(2):
+        response = c.post(uri, headers=same, json=payload)
+        assert response.status_code == 201, response.text
+        assert response.json()["data"]["sent_to"] == 4
+
+    for who in ("A", "B", "C", "admin"):
+        system_rows = [row for row in snapshot(env, who)["notifications"] if row["kind"] == "SYSTEM"]
+        assert [row["title"] for row in system_rows] == ["系统更新"]
+
+    anonymous = c.get(f"{API}/client-state").json()["data"]
+    with svc.store.transaction(write=False) as state:
+        active_count = sum(row["account_status"] == "ACTIVE" for row in state.table("students").values())
+    assert anonymous["public_stats"]["students"] == active_count
+
+
 def test_deadline_sweep_deduplicates_and_contact_reapplication_notifies_again(env):
     c, h, svc, clock = env
     for who in ("A", "B"):

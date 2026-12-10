@@ -100,3 +100,8 @@ class CreditAdjustment(Input):
     student_id: StudentId
     delta: Annotated[int, Field(strict=True, ge=-2147483647, le=2147483647)]
     reason: Annotated[str, StringConstraints(min_length=1, max_length=500)]
+
+
+class SystemMessageCreate(Input):
+    title: Annotated[str, StringConstraints(min_length=1, max_length=100)]
+    body: Annotated[str, StringConstraints(min_length=1, max_length=500)]

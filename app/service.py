@@ -210,6 +210,14 @@ class CampusService:
         require(data["delta"] != 0, "INVALID_ADJUSTMENT", "调整分值不能为零", 422)
         return self.record_adjustment(s, int(actor.subject), student["student_id"], data["delta"], data["reason"])
 
+    def _broadcast_system_message(self, s, actor, data, resource_id=None):
+        recipients = sorted((student for student in s.table("students").values()
+                             if student["account_status"] == "ACTIVE"),
+                            key=lambda student: student["student_id"])
+        for student in recipients:
+            self.notify(s, student["student_id"], "SYSTEM", data["title"], data["body"])
+        return {"sent_to": len(recipients), "title": data["title"], "body": data["body"]}
+
     def refund_order_deductions(self, s, appeal, admin_id):
         sid = appeal["appellant_id"]
         deduction_ids = set()
@@ -241,6 +249,7 @@ class CampusService:
             "update_contact": self._update_contact, "close_account": self._close_account,
             "request_contact": self._request_contact, "respond_to_contact": self._respond_to_contact,
             "appeal": self._appeal, "decide": self._decide, "adjust_credit": self._adjust_credit,
+            "broadcast_system_message": self._broadcast_system_message,
             "read_notifications": self._read_notifications,
             "image": self._image, "pickup_evidence": self._pickup_evidence,
         }
@@ -249,7 +258,7 @@ class CampusService:
             hashlib.sha256(x).hexdigest() if isinstance(x, bytes) else str(x))
         fingerprint = hashlib.sha256(encoded.encode()).hexdigest()
         with self.store.transaction() as s:
-            admin_operation = operation in {"decide", "adjust_credit"}
+            admin_operation = operation in {"decide", "adjust_credit", "broadcast_system_message"}
             self.assert_actor(s, actor, "admin" if admin_operation else None)
             if not admin_operation:
                 actor = self.student_actor(s, actor)
