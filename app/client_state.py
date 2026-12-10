@@ -136,7 +136,7 @@ def client_state(service, actor, task_id=None):
         public_stats = {
             "students": sum(row["account_status"] == "ACTIVE" for row in student_rows),
             "registered_students": len(student_rows),
-            "admins": len(state.table("admins")),
+            "admins": len(state.find("admins")),
         }
 
         return {"tasks": task_records, "acceptances": acceptance_records,
