@@ -235,7 +235,7 @@ class CampusService:
     def execute(self, actor, operation, payload, key, resource_id=None):
         """所有受保护写操作在同一原子边界校验幂等、执行业务、保存结果。"""
         operations = {
-            "publish": self._publish, "accept": self._accept, "pickup": self._pickup,
+            "publish": self._publish, "edit_task": self._edit_task, "accept": self._accept, "pickup": self._pickup,
             "deliver": self._deliver, "confirm": self._confirm, "withdraw": self._withdraw,
             "cancel": self._cancel, "release": self._release, "reward": self._reward, "review": self._review,
             "update_contact": self._update_contact, "close_account": self._close_account,
@@ -288,9 +288,90 @@ class CampusService:
         package = self.add(s, "packages", "package_id", task_id=tid,
                           package_name=data["package_name"], description=data["package_description"])
         for item in data["items"]:
-            self.add(s, "items", "item_id", package_id=package["package_id"], **item)
+            values = {key: value for key, value in item.items() if key != "item_id"}
+            self.add(s, "items", "item_id", package_id=package["package_id"], **values)
         for day, slot in windows:
             s.table("task_time_slots")[(tid, day, slot)] = {"task_id": tid, "date": day, "slot_id": slot}
+        return self.task_view(s, task, actor)
+
+    def _edit_task(self, s, actor, data, task_id):
+        task = self.row(s, "tasks", task_id)
+        require(task["publisher_id"] == actor.subject, "FORBIDDEN", "只有发布者可以修改委托", 403)
+        require(task["status"] == "OPEN" and task["deadline"] > self.clock(),
+                "TASK_NOT_EDITABLE", "只有尚未接单且未过期的委托可以修改", 409)
+        require(self.active_acceptance(s, task_id) is None,
+                "TASK_NOT_EDITABLE", "该委托已经被接单，无法修改", 409)
+
+        reward = data.get("reward", task["reward"])
+        require(reward >= task["reward"], "REWARD_MUST_NOT_DECREASE",
+                "修改委托不能降低报酬", 422)
+        available_from = data.get("available_from", task["available_from"]) or task["available_from"]
+        deadline = data.get("deadline", task["deadline"])
+        require(deadline > self.clock() and available_from < deadline,
+                "INVALID_TASK_TIME", "需满足最早领取时间早于截止时间，且截止时间仍在未来", 422)
+
+        pickup_location_id = data.get("pickup_location_id", task["pickup_location_id"])
+        delivery_location_id = data.get("delivery_location_id", task["delivery_location_id"])
+        for field, location_id in (("pickup_location_id", pickup_location_id),
+                                   ("delivery_location_id", delivery_location_id)):
+            self.row(s, "locations", location_id)
+
+        for field in ("title", "description", "pickup_location_id", "pickup_detail",
+                      "delivery_location_id", "delivery_detail", "available_from", "deadline"):
+            if field in data:
+                task[field] = data[field]
+        task["reward"] = reward
+        task["available_from"] = available_from
+        task["deadline"] = deadline
+
+        package = s.find("packages", task_id=task_id)[0]
+        if "package_name" in data:
+            package["package_name"] = data["package_name"]
+        if "package_description" in data:
+            package["description"] = data["package_description"]
+
+        if "pickup_windows" in data:
+            windows = []
+            for window in data["pickup_windows"]:
+                day = window["date"]
+                if isinstance(day, str):
+                    day = datetime.fromisoformat(day).date()
+                start = datetime.combine(day, datetime.min.time(), CAMPUS_TZ) + timedelta(minutes=window["start_minute"])
+                require(available_from <= start and start + timedelta(minutes=30) <= deadline,
+                        "INVALID_PICKUP_WINDOW", "领取时间片必须完整位于任务允许时间内", 422)
+                windows.append((day, window["start_minute"] // 30 + 1))
+            require(len(windows) == len(set(windows)), "DUPLICATE_PICKUP_WINDOW", "时间片不能重复", 422)
+            for row in s.find("task_time_slots", task_id=task_id):
+                s.table("task_time_slots").pop((task_id, row["date"], row["slot_id"]))
+            for day, slot in windows:
+                s.table("task_time_slots")[(task_id, day, slot)] = {
+                    "task_id": task_id, "date": day, "slot_id": slot,
+                }
+
+        if "items" in data:
+            existing = sorted(s.find("items", package_id=package["package_id"]),
+                              key=lambda item: item["item_id"])
+            existing_by_id = {item["item_id"]: item for item in existing}
+            kept_ids = set()
+            for item in data["items"]:
+                item_id = item.get("item_id")
+                values = {key: value for key, value in item.items() if key != "item_id"}
+                values["package_id"] = package["package_id"]
+                if item_id is not None:
+                    require(item_id in existing_by_id, "INVALID_ITEM_ID",
+                            "物品不属于当前委托，请刷新后重试", 409)
+                    existing_by_id[item_id].update(values)
+                    kept_ids.add(item_id)
+                else:
+                    self.add(s, "items", "item_id", **values)
+            for item in existing:
+                if item["item_id"] in kept_ids:
+                    continue
+                for image in s.find("images", item_id=item["item_id"]):
+                    s.blobs.pop(image["image_id"], None)
+                    s.table("images").pop(image["image_id"], None)
+                s.table("items").pop(item["item_id"])
+
         return self.task_view(s, task, actor)
 
     def active_acceptance(self, s, task_id):

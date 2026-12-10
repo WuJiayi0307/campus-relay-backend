@@ -207,6 +207,10 @@ def create_app(settings=None, store=None, clock=utcnow):
     def publish(data: TaskCreate, svc: Service, actor: Actor, key: Idempotency):
         return write(svc, actor, "publish", data.model_dump(), key, status=201)
 
+    @app.post(prefix + "/tasks/{task_id}/edit", tags=["任务"])
+    def edit_task(task_id: Id, data: TaskCreate, svc: Service, actor: Actor, key: Idempotency):
+        return write(svc, actor, "edit_task", data.model_dump(exclude_unset=True), key, task_id)
+
     @app.get(prefix + "/tasks/{task_id}", tags=["任务"])
     def task(task_id: Id, svc: Service, actor: Actor):
         return ok(svc.query(actor, "task", id=task_id))

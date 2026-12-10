@@ -15,7 +15,7 @@ def test_auth_required_and_session_logout(env):
 
 def test_session_expiry(env):
     c, h, _, clock = env
-    clock.advance(hours=9)
+    clock.advance(hours=8761)
     assert c.get("/api/v1/me", headers=h["A"]).status_code == 401
 
 

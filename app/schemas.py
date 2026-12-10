@@ -32,6 +32,7 @@ class Login(Input):
 
 
 class ItemInput(Input):
+    item_id: PositiveId | None = None
     name: Annotated[str, StringConstraints(min_length=1, max_length=100)]
     category: Annotated[str, StringConstraints(min_length=1, max_length=32)]
     quantity: Annotated[int, Field(strict=True, gt=0, le=10000)] = 1
