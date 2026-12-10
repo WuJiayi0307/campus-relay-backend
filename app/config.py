@@ -6,7 +6,7 @@ import os
 @dataclass(frozen=True)
 class Settings:
     demo_mode: bool = True
-    token_hours: int = 8
+    token_hours: int = 8760
     cors_origins: tuple[str, ...] = ("http://localhost:5173", "http://127.0.0.1:5173",
                                       "http://localhost:3000", "http://127.0.0.1:3000")
     admin_username: str | None = None
@@ -30,6 +30,7 @@ class Settings:
         defaults = cls()
         return cls(
             demo_mode=os.getenv("DEMO_MODE", "true").lower() == "true",
+            token_hours=int(os.getenv("TOKEN_HOURS", "8760")),
             cors_origins=tuple(x.strip() for x in os.getenv(
                 "CORS_ORIGINS", ",".join(defaults.cors_origins)).split(",") if x.strip()),
             admin_username=os.getenv("ADMIN_USERNAME"),
